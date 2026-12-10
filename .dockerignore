@@ -1,0 +1,12 @@
+.git/
+.gitignore
+data/
+tests/
+scripts/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+*.tmp
+.DS_Store
+README.md

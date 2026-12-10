@@ -1,0 +1,4 @@
+# This workbench uses only the Python 3.11+ standard library.
+# No third-party packages are required to run the server or tests.
+#
+# Python >= 3.11 is recommended (the Docker image pins python:3.12-slim).

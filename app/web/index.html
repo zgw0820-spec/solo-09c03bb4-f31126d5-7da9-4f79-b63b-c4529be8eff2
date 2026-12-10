@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CPIO 多段镜像工作台 · 070701</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2H3V5Zm0 5h18v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9Zm4 3v2h10v-2H7Z"/></svg>
+    </span>
+    <div class="brand-text">
+      <h1>CPIO 多段镜像工作台</h1>
+      <p>070701 newc · 多段串联 · gzip 段 · 零填充对齐 · 补丁叠版 · 流式压实下载</p>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span id="healthDot" class="health-dot" title="服务健康状态"></span>
+    <span id="healthText" class="health-text">连接中…</span>
+    <a class="top-link" href="/api/health" target="_blank" rel="noopener">/api/health</a>
+  </div>
+</header>
+
+<div id="errorBanner" class="error-banner hidden" role="alert">
+  <div class="error-banner-head">
+    <strong id="errorTitle">归档被拒收</strong>
+    <button class="icon-btn" id="errorClose" aria-label="关闭错误">✕</button>
+  </div>
+  <div id="errorBody" class="error-body"></div>
+</div>
+
+<main class="layout">
+  <aside class="sidebar">
+    <section class="card source-card" id="sourceCard">
+      <h2 class="card-title"><span class="step">1</span> 选择来源建版</h2>
+      <div class="seg-toggle" role="tablist">
+        <button class="seg-btn active" data-source-tab="sample" type="button">内置样本</button>
+        <button class="seg-btn" data-source-tab="upload" type="button">上传归档</button>
+      </div>
+
+      <div id="samplePane" class="source-pane">
+        <input type="search" id="sampleSearch" class="input" placeholder="筛选样本名称 / 标签…">
+        <div class="filter-row">
+          <button class="chip-filter active" data-sample-filter="all">全部</button>
+          <button class="chip-filter" data-sample-filter="legal">合法样本</button>
+          <button class="chip-filter" data-sample-filter="malformed">畸形样本</button>
+          <button class="chip-filter" data-sample-filter="patch">补丁候选</button>
+        </div>
+        <div id="sampleList" class="sample-list"></div>
+      </div>
+
+      <div id="uploadPane" class="source-pane hidden">
+        <label id="dropZone" class="drop-zone" for="uploadInput">
+          <input type="file" id="uploadInput" hidden
+                 accept=".cpio,.gz,.bin,.img,.archive,application/octet-stream">
+          <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M12 3a1 1 0 0 1 .7.3l4 4a1 1 0 1 1-1.4 1.4L13 6.4V16a1 1 0 1 1-2 0V6.4L8.7 8.7a1 1 0 0 1-1.4-1.4l4-4A1 1 0 0 1 12 3ZM5 18a1 1 0 0 1 1 1v.5h12V19a1 1 0 1 1 2 0v1.5A1.5 1.5 0 0 1 18.5 22h-13A1.5 1.5 0 0 1 4 20.5V19a1 1 0 0 1 1-1Z"/></svg>
+          <span class="drop-title">点击选择或拖拽归档到此处</span>
+          <span class="drop-hint">支持多段 raw / gzip 串联、零填充；仅收目录、普通文件、符号链接</span>
+          <span id="uploadFileInfo" class="upload-file-info"></span>
+        </label>
+        <div class="field">
+          <label for="versionName">版本名称（可选）</label>
+          <input type="text" id="versionName" class="input" placeholder="留空自动命名">
+        </div>
+      </div>
+
+      <button id="createBtn" class="btn btn-primary btn-block" type="button">创建版本</button>
+      <p class="form-hint">畸形样本会返回段号 / 偏移 / 原因并拒收，不影响已发布版本。</p>
+    </section>
+
+    <section class="card versions-card">
+      <h2 class="card-title"><span class="step">2</span> 版本链 <span id="versionCount" class="count-badge">0</span></h2>
+      <div id="versionList" class="version-list">
+        <p class="muted">尚无版本，先在上方选择样本或上传归档建版。</p>
+      </div>
+    </section>
+  </aside>
+
+  <section class="content">
+    <div id="emptyState" class="empty-state">
+      <div class="empty-icon">🗂️</div>
+      <h2>欢迎使用 CPIO 多段镜像工作台</h2>
+      <p>从左侧选择一个<strong>合法多段样本</strong>（推荐「三段拼接 + 硬链接末体被后段覆盖」）点击「创建版本」，<br>
+         或选择任意<strong>畸形样本</strong>查看段号 / 偏移级拒收报告。</p>
+      <div class="empty-actions">
+        <button class="btn btn-primary" id="quickLegal" type="button">快速体验：三段多段样本</button>
+        <button class="btn btn-ghost" id="quickMalformed" type="button">查看畸形样本库</button>
+      </div>
+      <div class="empty-features">
+        <span>✔ 流式解析，内存不随归档大小增长</span>
+        <span>✔ gzip 解压 64 MiB 上限</span>
+        <span>✔ 硬链接末体钉住语义</span>
+        <span>✔ 单段无压缩压实下载，重导入一致</span>
+      </div>
+    </div>
+
+    <div id="versionDetail" class="version-detail hidden">
+      <div class="detail-head card">
+        <div class="detail-title-row">
+          <div>
+            <h2 id="vdName" class="vd-name"></h2>
+            <div class="vd-meta">
+              <span id="vdId" class="mono muted"></span>
+              <span id="vdTime" class="muted"></span>
+              <span id="vdSource" class="badge badge-source"></span>
+            </div>
+            <div id="vdChain" class="chain-row"></div>
+          </div>
+          <div class="detail-actions">
+            <a id="downloadBtn" class="btn btn-primary" href="#" download>
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4L11 13.6V4a1 1 0 0 1 1-1ZM5 19a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1Z"/></svg>
+              下载压实镜像
+            </a>
+            <button id="reimportBtn" class="btn btn-secondary" type="button">重导入一致性校验</button>
+            <button id="patchBtn" class="btn btn-accent" type="button">＋ 追加补丁版</button>
+          </div>
+        </div>
+        <div id="statChips" class="stat-chips"></div>
+        <div id="reimportResult" class="reimport-result hidden"></div>
+      </div>
+
+      <nav class="tabs" id="tabs">
+        <button class="tab active" data-tab="summary" type="button">摘要</button>
+        <button class="tab" data-tab="segments" type="button">段清单 <span id="tabSegCount" class="tab-count"></span></button>
+        <button class="tab" data-tab="tree" type="button">文件树</button>
+        <button class="tab" data-tab="links" type="button">链接关系 <span id="tabLinkCount" class="tab-count"></span></button>
+      </nav>
+
+      <div class="tab-panel" data-panel="summary">
+        <div id="summaryBody"></div>
+      </div>
+      <div class="tab-panel hidden" data-panel="segments">
+        <div class="card toolbar-card">
+          <input type="search" id="segSearch" class="input" placeholder="筛选段内条目路径 / 偏移…">
+          <span class="muted small" id="segFilterInfo"></span>
+        </div>
+        <div id="segmentsBody"></div>
+      </div>
+      <div class="tab-panel hidden" data-panel="tree">
+        <div class="card toolbar-card">
+          <input type="search" id="treeSearch" class="input" placeholder="筛选文件树路径…">
+          <button class="btn btn-small" id="treeExpandAll" type="button">全部展开</button>
+          <button class="btn btn-small" id="treeCollapseAll" type="button">全部折叠</button>
+        </div>
+        <div id="treeBody" class="card tree-card"></div>
+      </div>
+      <div class="tab-panel hidden" data-panel="links">
+        <div id="linksBody"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Patch modal -->
+<div id="patchModal" class="modal-backdrop hidden">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="patchModalTitle">
+    <div class="modal-head">
+      <h3 id="patchModalTitle">追加补丁版</h3>
+      <button class="icon-btn" id="patchClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="muted" id="patchTarget"></p>
+      <div class="seg-toggle">
+        <button class="seg-btn active" data-patch-tab="sample" type="button">补丁样本</button>
+        <button class="seg-btn" data-patch-tab="upload" type="button">上传补丁归档</button>
+      </div>
+      <div id="patchSamplePane">
+        <input type="search" id="patchSampleSearch" class="input" placeholder="筛选补丁样本…">
+        <div id="patchSampleList" class="sample-list modal-sample-list"></div>
+      </div>
+      <div id="patchUploadPane" class="hidden">
+        <label class="drop-zone" for="patchUploadInput">
+          <input type="file" id="patchUploadInput" hidden accept=".cpio,.gz,.bin,.img,.archive">
+          <span class="drop-title">选择或拖拽补丁归档</span>
+          <span id="patchUploadInfo" class="upload-file-info"></span>
+        </label>
+      </div>
+      <div class="field">
+        <label for="patchName">补丁版本名称（可选）</label>
+        <input type="text" id="patchName" class="input" placeholder="留空自动命名">
+      </div>
+      <div id="patchError" class="inline-error hidden"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="patchCancel" type="button">取消</button>
+      <button class="btn btn-accent" id="patchSubmit" type="button">应用补丁并建版</button>
+    </div>
+  </div>
+</div>
+
+<!-- File preview drawer -->
+<div id="fileDrawer" class="drawer-backdrop hidden">
+  <aside class="drawer" role="dialog" aria-modal="true">
+    <div class="drawer-head">
+      <h3 id="drawerTitle">文件</h3>
+      <button class="icon-btn" id="drawerClose" aria-label="关闭">✕</button>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
+</div>
+
+<div id="toastHost" class="toast-host"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

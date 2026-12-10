@@ -1,0 +1,18 @@
+# Runtime data (versions, blobs, samples, uploads, index)
+/data/*
+!/data/.gitkeep
+
+# Python
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
